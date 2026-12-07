@@ -1,0 +1,7 @@
+# Door setup.ps1 / install.sh aangemaakt of gedownload
+spraaktekst.ini
+whisper/
+modellen/
+log/
+__pycache__/
+*.pyc
