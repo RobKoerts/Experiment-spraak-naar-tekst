@@ -9,7 +9,7 @@ D:\opnames\20261123_150005_kanaal1.wav
 D:\teksten\20261123_150005_kanaal1.txt
 ```
 
-Dit is het spraak-naar-tekstdeel van voicerec (de dienst `voicerec-tekst` op de ALECS-servers), losgemaakt van de opnamedienst. Het draait op Windows en Linux.
+Dit is het spraak-naar-tekstdeel van voicerec, losgemaakt van de opnamedienst. Het draait op Windows en Linux.
 
 - Herkenner: [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.8.3, Nederlands en Engels. De taal wordt per opname bepaald.
 - Woorden waarover whisper twijfelt (zekerheid onder `woord_drempel`) worden `...`. Een opname zonder herkenbare spraak geeft een bestand met alleen `...`.
