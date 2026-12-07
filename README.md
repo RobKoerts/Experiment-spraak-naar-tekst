@@ -19,7 +19,12 @@ Dit is het spraak-naar-tekstdeel van voicerec (de dienst `voicerec-tekst` op de 
 ## Vereisten
 
 - Windows 10/11 (x64) of Linux met systemd (bijv. Ubuntu 24.04/26.04)
-- Python 3.8 of nieuwer. Alleen de standaardbibliotheek, geen `pip install`.
+- Windows: geen Python vooraf; `setup.ps1` zet een eigen Python (3.14.10) in de map. Linux: Python 3.8 of nieuwer. Alleen de standaardbibliotheek, geen `pip install`.
+- Windows: de **Microsoft Visual C++ Redistributable (x64)**, die whisper.cpp nodig heeft. Staat op de meeste pc's al, want veel programma's installeren hem. `setup.ps1` controleert dit en meldt het als hij ontbreekt. Installeren vraagt beheerdersrechten:
+
+  ```powershell
+  winget install -e --id Microsoft.VCRedist.2015+.x64
+  ```
 - Schijfruimte: ca. 770 MB voor beide modellen (190 MB met alleen `small`)
 - Geheugen: ca. 1 GB vrij met het turbo-model, ca. 500 MB met `small`
 - Een x64-CPU met AVX2 (Windows-build en Linux-pakket); op ARM getest met een Raspberry Pi 5 (via voicerec)
@@ -29,21 +34,15 @@ Dit is het spraak-naar-tekstdeel van voicerec (de dienst `voicerec-tekst` op de 
 
 ### Windows
 
-1. Installeer Python als dat er nog niet is:
-
-   ```powershell
-   winget install -e --id Python.Python.3.13
-   ```
-
-2. Kopieer of clone deze map naar de pc, bijv. `C:\spraaktekst`.
-3. Voer in die map uit:
+1. Kopieer of clone deze map naar de pc, bijv. `C:\spraaktekst`. Python hoeft niet geïnstalleerd te zijn.
+2. Voer in die map uit:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Invoermap D:\opnames -Uitvoermap D:\teksten
    ```
 
 `setup.ps1` doet het volgende, alles binnen deze map:
-- zoekt Python;
+- downloadt het officiële ingebouwde Python-pakket 3.14.10 van python.org (13 MB, sha256 gecontroleerd) naar `python\`. Dit is een losse Python die niets in Windows registreert en alleen voor deze map werkt. Weggooien van de map is genoeg om het te verwijderen;
 - downloadt `whisper-bin-x64.zip` van de GitHub-release van whisper.cpp 1.8.3, controleert de sha256 en neemt alleen de benodigde bestanden over naar `whisper\`;
 - downloadt de modellen naar `modellen\` (vaste versie, sha256 gecontroleerd);
 - maakt `spraaktekst.ini` en controleert de instellingen.
@@ -54,12 +53,16 @@ Dit is het spraak-naar-tekstdeel van voicerec (de dienst `voicerec-tekst` op de 
 | `-Modellen beide\|turbo\|small` | `beide` (standaard): turbo voor nauwkeurigheid, small bij een volle wachtrij. `small`: alleen het snelle model (190 MB in plaats van 764 MB) |
 | `-ModellenVan <map>` | Modellen uit een map halen in plaats van downloaden (pc zonder internet) |
 | `-WhisperZip <pad>` | Een al gedownloade `whisper-bin-x64.zip` gebruiken |
+| `-PythonZip <pad>` | Een al gedownloade `python-3.14.10-embed-amd64.zip` gebruiken |
+| `-SysteemPython` | Een al geïnstalleerde Python (3.8 of nieuwer) gebruiken in plaats van de ingebouwde |
 | `-Taak` | Geplande taak maken die spraaktekst bij aanmelden zonder venster start (log in `log\spraaktekst.log`) |
 | `-VerwijderTaak` | Die taak weer verwijderen |
 
 Opnieuw uitvoeren kan altijd: wat er al is, wordt overgeslagen. Een bestaande `spraaktekst.ini` blijft staan.
 
-**Pc zonder internet:** voer `setup.ps1` eerst uit op een pc met internet en kopieer daarna de hele map, inclusief `whisper\` en `modellen\`. Of geef de bestanden mee met `-WhisperZip` en `-ModellenVan`.
+**Pc zonder internet:** voer `setup.ps1` eerst uit op een pc met internet en kopieer daarna de hele map, inclusief `python\`, `whisper\` en `modellen\`. Of geef de bestanden mee met `-PythonZip`, `-WhisperZip` en `-ModellenVan`.
+
+`start.cmd` gebruikt de Python in `python\` als die er is, anders `py` of `python` van de pc.
 
 ### Linux
 
@@ -166,7 +169,10 @@ python -m unittest discover -s tests -v
   - Bewaakmodus: een bestand neergezet terwijl het programma liep, tekst na 15 s.
   - `--eenmalig`, `--controleer` en de afsluitcode via `start.cmd`.
   - Rekentijd met `small` en 4 threads: ca. 9 s per opname van 2 tot 11 s.
+- **Ingebouwde Python 3.14.10**: gedownload van python.org en uitgevoerd, met een zoekpad zonder geïnstalleerde Python. Omzetten en de 23 unittests geslaagd; werkt ook als het programma vanuit een andere map wordt gestart. `-SysteemPython` ook getest (met 3.13).
 - **Niet getest:**
+  - een Windows-pc waarop nooit Python heeft gestaan (`py.exe` stond hier nog in `C:\Windows`, maar wordt dan niet gebruikt);
+  - een pc zonder Visual C++ Redistributable. Wel getest: de melding bij een ontbrekende DLL, door `whisper-cli.exe` zonder zijn DLL's te starten;
   - het turbo-model op Windows (wel op de ALECS-servers via voicerec);
   - `setup.ps1 -Taak` (de geplande taak);
   - het echte starten zonder venster;

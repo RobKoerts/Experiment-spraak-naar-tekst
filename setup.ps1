@@ -3,9 +3,9 @@
     Installeert spraaktekst op Windows in deze map: whisper.cpp, de modellen en spraaktekst.ini.
 
 .DESCRIPTION
-    Downloadt whisper.cpp 1.8.3 (officiële Windows-build van GitHub) en de modellen (Hugging Face), met
-    vaste versies en sha256-controle. Alles komt in de map van dit script; er wordt niets in Windows
-    geïnstalleerd, behalve bij -Taak (een geplande taak).
+    Downloadt een ingebouwde Python 3.14.10 (python.org), whisper.cpp 1.8.3 (officiële Windows-build van
+    GitHub) en de modellen (Hugging Face), met vaste versies en sha256-controle. Alles komt in de map van
+    dit script; er wordt niets in Windows geïnstalleerd, behalve bij -Taak (een geplande taak).
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Invoermap D:\opnames -Uitvoermap D:\teksten
@@ -23,6 +23,10 @@ param(
     [string]$ModellenVan,
     # Pad naar een al gedownloade whisper-bin-x64.zip (pc zonder internet).
     [string]$WhisperZip,
+    # Pad naar een al gedownloade python-3.14.10-embed-amd64.zip (pc zonder internet).
+    [string]$PythonZip,
+    # Een al geïnstalleerde Python (3.8 of nieuwer) gebruiken in plaats van de ingebouwde.
+    [switch]$SysteemPython,
     # Geplande taak maken die spraaktekst bij aanmelden onzichtbaar start.
     [switch]$Taak,
     # Geplande taak weer verwijderen.
@@ -35,6 +39,11 @@ $ProgressPreference = "SilentlyContinue"   # anders is downloaden in Windows Pow
 
 $Root = $PSScriptRoot
 $TaakNaam = "spraak-naar-tekst"
+# Ingebouwde Python ("embeddable package"); sha256 zoals python.org die publiceert.
+$PythonVersie = "3.14.10"
+$PythonUrl = "https://www.python.org/ftp/python/$PythonVersie/python-$PythonVersie-embed-amd64.zip"
+$PythonSha = "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159"
+$PythonPth = "python314._pth"
 $WhisperUrl = "https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.3/whisper-bin-x64.zip"
 $WhisperSha = "d824b1e37599f882b396e73f1ee0bfd5d0529f700314c48311dcbd00b803321d"
 # Alleen wat whisper-cli en de spraakdetectie nodig hebben.
@@ -74,7 +83,32 @@ function Get-Bestand([string]$Url, [string]$Doel, [string]$Sha) {
     Move-Item -Force -LiteralPath $deel -Destination $Doel
 }
 
-function Find-Python {
+function Install-IngebouwdePython([string]$Map) {
+    $exe = Join-Path $Map "python.exe"
+    if (Test-Path $exe) {
+        Write-Host "Al aanwezig in $Map"
+        return $exe
+    }
+    $zip = Join-Path $env:TEMP "spraaktekst-python-embed.zip"
+    if ($PythonZip) {
+        if (-not (Test-Sha $PythonZip $PythonSha)) { Stop-Met "sha256 van $PythonZip klopt niet (verwacht Python $PythonVersie)" }
+        Copy-Item -LiteralPath $PythonZip -Destination $zip -Force
+    } else {
+        Write-Host "Downloaden van python.org (13 MB)"
+        Get-Bestand $PythonUrl $zip $PythonSha
+    }
+    Expand-Archive -LiteralPath $zip -DestinationPath $Map -Force
+    Remove-Item -LiteralPath $zip
+    # De ingebouwde Python zoekt modules alleen in de paden uit het ._pth-bestand (relatief aan die map).
+    # '..' is de map van dit script, waar het pakket spraaktekst staat.
+    $pth = Join-Path $Map $PythonPth
+    if (-not (Test-Path $pth)) { Stop-Met "$PythonPth ontbreekt in het Python-pakket" }
+    Add-Content -LiteralPath $pth -Value ".." -Encoding Ascii
+    Write-Host "Python $PythonVersie geïnstalleerd in $Map"
+    return $exe
+}
+
+function Find-SysteemPython {
     foreach ($kandidaat in @(@("py", "-3"), @("python"))) {
         $exe = $kandidaat[0]
         if (-not (Get-Command $exe -ErrorAction SilentlyContinue)) { continue }
@@ -111,11 +145,17 @@ if ($VerwijderTaak) {
 }
 
 Write-Stap "Python"
-$python = Find-Python
-if (-not $python) {
-    Stop-Met "Python 3.8 of nieuwer niet gevonden. Installeer het, bijvoorbeeld met: winget install -e --id Python.Python.3.13"
+$pythonMap = Join-Path $Root "python"
+if ($SysteemPython) {
+    $python = Find-SysteemPython
+    if (-not $python) { Stop-Met "geen geïnstalleerde Python 3.8 of nieuwer gevonden; laat -SysteemPython weg voor de ingebouwde" }
+    Write-Host "Gevonden: $python"
+    if (Test-Path (Join-Path $pythonMap "python.exe")) {
+        Write-Host "Let op: start.cmd gebruikt de ingebouwde Python in $pythonMap zolang die map bestaat" -ForegroundColor Yellow
+    }
+} else {
+    $python = Install-IngebouwdePython $pythonMap
 }
-Write-Host "Gevonden: $python"
 
 Write-Stap "whisper.cpp 1.8.3"
 $whisperMap = Join-Path $Root "whisper"
@@ -139,6 +179,19 @@ if (Test-Path (Join-Path $whisperMap "whisper-cli.exe")) {
     }
     Remove-Item -Recurse -Force -LiteralPath $uitpak, $zip
     Write-Host "Geïnstalleerd in $whisperMap"
+}
+# whisper.cpp is gebouwd met Visual C++ en heeft de runtime (MSVCP140, VCRUNTIME140, VCOMP140) nodig.
+# Die zit niet standaard in Windows. Ontbreekt een DLL, dan eindigt het programma met STATUS_DLL_NOT_FOUND.
+# whisper schrijft de hulptekst naar stderr; Windows PowerShell 5.1 maakt daar bij "Stop" een fout van.
+$ErrorActionPreference = "Continue"
+& (Join-Path $whisperMap "whisper-cli.exe") --help 2>&1 | Out-Null
+$whisperCode = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+if ($whisperCode -eq -1073741515) {
+    Stop-Met ("whisper-cli.exe start niet omdat een DLL ontbreekt, meestal de Microsoft Visual C++ Redistributable (x64). " +
+              "Installeer die (beheerdersrechten nodig) van https://aka.ms/vs/17/release/vc_redist.x64.exe " +
+              "of met: winget install -e --id Microsoft.VCRedist.2015+.x64 ; en voer setup.ps1 opnieuw uit. " +
+              "Helpt dat niet, verwijder dan de map $whisperMap en voer setup.ps1 opnieuw uit.")
 }
 
 Write-Stap "Modellen"

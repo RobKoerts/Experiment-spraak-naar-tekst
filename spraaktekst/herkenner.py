@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Callable, List, Optional, Sequence, Tuple
 
 PUNTJES = "..."
+STATUS_DLL_NOT_FOUND = 0xC0000135   # Windows: proces start niet omdat een DLL ontbreekt
 # Verhouding origineel/gecomprimeerd waarboven tekst als herhalingslus geldt (zelfde grens als Whisper zelf).
 MAX_COMPRESSIE = 2.4
 _SPRAAK_REGEX = re.compile(r"Detected (\d+) speech segments")
@@ -220,5 +221,8 @@ class Herkenner:
             if self._gestopt():
                 # Ctrl+C in een Windows-console stopt whisper ook; dat is geen fout van de opname.
                 raise Gestopt()
+            if proces.returncode in (STATUS_DLL_NOT_FOUND, STATUS_DLL_NOT_FOUND - 2 ** 32):
+                raise HerkenFout(f"{naam} start niet: een DLL ontbreekt (op Windows meestal de Microsoft Visual "
+                                 "C++ Redistributable x64; zie README)")
             raise HerkenFout(f"{naam} eindigde met code {proces.returncode}: {uitvoer[-300:].strip()}")
         return uitvoer
